@@ -153,8 +153,16 @@ def store_secret(name: str, value: str) -> str:
         return ""  # public client: nothing to protect
     backend = backend_name()
     if backend == "keyring":
-        _keyring.set_password(KEYRING_SERVICE, name, value)
-        return "keyring:" + name
+        try:
+            _keyring.set_password(KEYRING_SERVICE, name, value)
+            return "keyring:" + name
+        except Exception as exc:
+            # Credential Manager holds at most 2560 bytes per entry, which an
+            # access and refresh token together can exceed. DPAPI has no limit.
+            if not IS_WINDOWS:
+                raise StorageError("The system keyring would not save the "
+                                   "credential: %s" % exc) from exc
+            backend = "dpapi"
     if backend == "dpapi":
         blob = _dpapi("CryptProtectData", value.encode("utf-8"))
         return "dpapi:" + base64.b64encode(blob).decode("ascii")

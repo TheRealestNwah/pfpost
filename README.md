@@ -74,7 +74,9 @@ Releases page.
 
 `keyring` is strongly recommended — without it pfpost falls back to Windows
 DPAPI, and on other platforms it will refuse to store credentials rather than
-write them somewhere insecure. `PySide6` is only needed for the GUI.
+write them somewhere insecure. On Windows, DPAPI also
+takes over for a token too long for Credential Manager.
+`PySide6` is only needed for the GUI.
 
 ## Setup
 

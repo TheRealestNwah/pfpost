@@ -1357,6 +1357,7 @@ def main():
 
     multi_account_checks(host, img_a)
     expired_certificate_checks()
+    oversized_secret_checks()
 
     server.shutdown()
     print("\n%s" % ("All checks passed." if not FAILURES[0]
@@ -1401,6 +1402,30 @@ def expired_certificate_checks():
           attempt("win32", 20) == (0, [None]), str(attempt("win32", 20)))
     check("other platforms are not retried",
           attempt("linux", 10) == (0, [None]), str(attempt("linux", 10)))
+
+
+def oversized_secret_checks():
+    """A token too long for Credential Manager must still be saved."""
+    from unittest import mock
+
+    def refuse(service, username, password):
+        raise OSError("The stub received bad data")
+
+    with mock.patch.object(TEST_KEYRING, "set_password", refuse), \
+            mock.patch.object(store, "_HAS_KEYRING", True):
+        with mock.patch.object(store, "IS_WINDOWS", True), \
+                mock.patch.object(store, "_dpapi", lambda name, data: data[::-1]):
+            ref = store.store_secret("token:long", "abc" * 1000)
+            check("a secret the keyring refuses is saved with DPAPI on Windows",
+                  ref.startswith("dpapi:")
+                  and store.load_secret(ref) == "abc" * 1000, ref[:40])
+        with mock.patch.object(store, "IS_WINDOWS", False):
+            try:
+                store.store_secret("token:long", "abc")
+                check("elsewhere a refused secret is reported", False)
+            except store.StorageError as exc:
+                check("elsewhere a refused secret is reported",
+                      "would not save" in str(exc), str(exc))
 
 
 if __name__ == "__main__":
