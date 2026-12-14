@@ -58,7 +58,7 @@ def cmd_register(args):
         die(exc)
     print("\nRegistered on %s" % session.instance)
     print("  client_id     %s" % result["client_id"])
-    print("  client_secret %s" % ("stored in %s" % store.backend_description()
+    print("  client_secret %s" % ("stored in %s" % store.backend_description(session.state["client_secret"])
                                   if result["has_secret"] else "none - will use PKCE"))
     print("  scopes        %s" % result["scopes"])
     print("  redirect_uri  %s" % result["redirect_uri"])
@@ -72,7 +72,8 @@ def cmd_auth(args):
         token = session.authorize(on_note=note)
     except (AuthError, api.ApiError, store.StorageError) as exc:
         die(exc)
-    print("\nToken stored in %s (%d chars)." % (store.backend_description(), len(token)))
+    print("\nToken stored in %s (%d chars)." % (
+        store.backend_description(session.state["token"]), len(token)))
     if not session.can_read:
         print("Scope is `%s`, so `whoami` will not work - posting will." % session.scopes)
         advice = session.header_limit_advice()
@@ -110,7 +111,7 @@ def cmd_whoami(args):
     print("Instance   %s" % info["instance"])
     print("Client     %s" % info["client_id"])
     print("Scopes     %s" % info["scopes"])
-    print("Storage    %s" % store.backend_description())
+    print("Storage    %s" % store.backend_description(session.state["token"]))
     print("Token      %s" % ("expires " + pfqueue.local_str(info["expires_at"])
                              if info["expires_at"] else "no expiry reported"))
 

@@ -1419,6 +1419,9 @@ def oversized_secret_checks():
             check("a secret the keyring refuses is saved with DPAPI on Windows",
                   ref.startswith("dpapi:")
                   and store.load_secret(ref) == "abc" * 1000, ref[:40])
+            check("and is reported as DPAPI, not the keyring",
+                  "DPAPI" in store.backend_description(ref),
+                  store.backend_description(ref))
         with mock.patch.object(store, "IS_WINDOWS", False):
             try:
                 store.store_secret("token:long", "abc")
