@@ -96,12 +96,14 @@ def backend_name() -> str:
     return "none"
 
 
-def backend_description() -> str:
+def backend_description(reference: str = "") -> str:
+    """Name the store holding `reference`, or the preferred one without it."""
+    scheme = reference.partition(":")[0]
     return {
         "keyring": "system keyring (Credential Manager / Keychain / Secret Service)",
         "dpapi": "Windows DPAPI, bound to your Windows user account",
         "none": "unavailable",
-    }[backend_name()]
+    }[scheme if scheme in ("keyring", "dpapi") else backend_name()]
 
 
 # --------------------------------------------------------------------------
