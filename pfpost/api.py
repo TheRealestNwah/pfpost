@@ -12,6 +12,8 @@ import json
 import mimetypes
 import re
 import secrets
+import ssl
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -52,6 +54,32 @@ class ApiError(Exception):
 # transport
 # --------------------------------------------------------------------------
 
+def _windows_roots_only() -> ssl.SSLContext:
+    """A verifying context that trusts the Windows ROOT store and nothing else.
+
+    Python also loads the intermediate (CA) store as trusted, and an expired
+    copy left there wins over the current certificate the server sends.
+    """
+    roots = b"".join(
+        der for der, encoding, trust in ssl.enum_certificates("ROOT")
+        if encoding == "x509_asn"
+        and (trust is True or ssl.Purpose.SERVER_AUTH.oid in trust))
+    # Passing cadata stops create_default_context loading the system stores.
+    return ssl.create_default_context(cadata=roots)
+
+
+def _open(req: urllib.request.Request, timeout: int):
+    try:
+        return urllib.request.urlopen(req, timeout=timeout)
+    except urllib.error.URLError as exc:
+        # 10 is OpenSSL's X509_V_ERR_CERT_HAS_EXPIRED. The handshake failed, so
+        # nothing was sent and repeating a POST is safe.
+        if sys.platform != "win32" or getattr(exc.reason, "verify_code", None) != 10:
+            raise
+        return urllib.request.urlopen(req, timeout=timeout,
+                                      context=_windows_roots_only())
+
+
 def http(method: str, url: str, *, data: bytes | None = None,
          content_type: str | None = None, token: str | None = None,
          timeout: int = 180) -> tuple[int, bytes]:
@@ -62,7 +90,7 @@ def http(method: str, url: str, *, data: bytes | None = None,
         headers["Authorization"] = "Bearer " + token
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _open(req, timeout) as resp:
             return resp.status, resp.read()
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read()

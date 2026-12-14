@@ -1356,11 +1356,51 @@ def main():
           out.getvalue().strip() == "pfpost %s" % __version__, out.getvalue())
 
     multi_account_checks(host, img_a)
+    expired_certificate_checks()
 
     server.shutdown()
     print("\n%s" % ("All checks passed." if not FAILURES[0]
                     else "%d CHECK(S) FAILED." % FAILURES[0]))
     return 1 if FAILURES[0] else 0
+
+
+def expired_certificate_checks():
+    """A stale intermediate in the Windows store must not block requests."""
+    import io
+    import ssl
+    import urllib.error
+    from unittest import mock
+
+    def cert_error(code):
+        reason = ssl.SSLCertVerificationError("certificate verify failed")
+        reason.verify_code = code
+        return urllib.error.URLError(reason)
+
+    def attempt(platform, code):
+        calls = []
+
+        def fake_urlopen(req, timeout=None, context=None):
+            calls.append(context)
+            if context is None:
+                raise cert_error(code)
+            resp = io.BytesIO(b"ok")
+            resp.status = 200
+            return resp
+
+        with mock.patch.object(api.sys, "platform", platform), \
+                mock.patch.object(api.urllib.request, "urlopen", fake_urlopen), \
+                mock.patch.object(api, "_windows_roots_only", lambda: "roots"):
+            try:
+                return api.http("POST", "https://example.test/x")[0], calls
+            except api.ApiError as exc:
+                return exc.status, calls
+
+    check("an expired certificate on Windows retries against the root store",
+          attempt("win32", 10) == (200, [None, "roots"]), str(attempt("win32", 10)))
+    check("other certificate errors are not retried",
+          attempt("win32", 20) == (0, [None]), str(attempt("win32", 20)))
+    check("other platforms are not retried",
+          attempt("linux", 10) == (0, [None]), str(attempt("linux", 10)))
 
 
 if __name__ == "__main__":
